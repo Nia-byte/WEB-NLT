@@ -14,7 +14,7 @@
 
     // If a CDN script failed, drop the pre-animation hiding (and the loader) so the content still shows
     if (!window.gsap || !window.ScrollTrigger || !window.SplitText) {
-        root.classList.remove('js', 'has-loader');
+        root.classList.remove('js', 'has-loader', 'pt-in');
         return;
     }
     window.__nltReady = true; // tells the inline fail-safe in <head> that the loader is handled
@@ -67,6 +67,8 @@
     const menuItems = menuOverlay ? $$('.menu-item', menuOverlay) : [];
     const menuTag = menuOverlay ? $('.tagline', menuOverlay) : null;
     let menuOpen = false;
+    // Lenis is stopped while the menu is open; this lets the overlay itself scroll on short screens
+    if (menuOverlay) menuOverlay.setAttribute('data-lenis-prevent', '');
 
     function setMenu(open) {
         if (!menuOverlay || open === menuOpen) return;
@@ -242,6 +244,88 @@
                 });
             if (innerWidth < 768) tl.timeScale(1.35); // shortened on phones
         }));
+    }
+
+    /* ── PAGE TRANSITIONS: in-site links wipe a blue sheet up over the page, then navigate; the next page opens under
+       the sheet (the <head> script sets .pt-in from the nlt-pt flag) and liftSheet() raises it as the hero plays.
+       Pages are prefetched on hover / touch so the new page is usually ready by the time the sheet has closed. ── */
+    const LEAVE_MS = 480;
+    let leaving = false;
+    let liftT = 0;
+
+    function liftSheet() {
+        if (!root.classList.contains('pt-in')) return;
+        root.classList.add('pt-lift');
+        clearTimeout(liftT);
+        liftT = setTimeout(() => root.classList.remove('pt-in', 'pt-lift'), 800);
+    }
+
+    function pageTransitions() {
+        // Back / forward from the page cache: the page comes back still covered, so lift the sheet again
+        addEventListener('pageshow', (e) => {
+            if (!e.persisted) return;
+            leaving = false;
+            try { sessionStorage.removeItem('nlt-pt'); } catch (err) {}
+            if (root.classList.contains('pt-out')) {
+                root.classList.remove('pt-out');
+                root.classList.add('pt-in');
+                requestAnimationFrame(liftSheet);
+            }
+        });
+        if (reduce) return;
+
+        const target = (a) => {
+            if (!a || !a.href || a.hasAttribute('download') || (a.target && a.target !== '_self')) return null;
+            const url = new URL(a.href, location.href);
+            if (url.origin !== location.origin || !/^https?:$/.test(url.protocol)) return null;
+            if (/\.(pdf|png|jpe?g|webp|gif|svg|mp4|zip)$/i.test(url.pathname)) return null;
+            // same page (incl. #anchors): leave it to the in-page scroll
+            if (url.pathname === location.pathname && url.search === location.search) return null;
+            return url;
+        };
+
+        // Prefetch: speculation rules where supported (Chromium), otherwise <link rel=prefetch> on hover / touch
+        const fetched = new Set([location.pathname + location.search]);
+        const canSpeculate = HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules');
+        if (canSpeculate) {
+            const s = document.createElement('script');
+            s.type = 'speculationrules';
+            s.textContent = JSON.stringify({ prefetch: [{ where: { href_matches: ['/', '/index.html', '/pages/*'] }, eagerness: 'moderate' }] });
+            document.head.append(s);
+        } else {
+            const warm = (e) => {
+                const url = target(e.target.closest && e.target.closest('a[href]'));
+                const key = url && url.pathname + url.search;
+                if (!key || fetched.has(key)) return;
+                fetched.add(key);
+                const l = document.createElement('link');
+                l.rel = 'prefetch';
+                l.href = url.href;
+                document.head.append(l);
+            };
+            document.addEventListener('pointerover', warm, { passive: true });
+            document.addEventListener('touchstart', warm, { passive: true });
+        }
+
+        document.addEventListener('click', (e) => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const url = target(e.target.closest('a[href]'));
+            if (!url) return;
+            e.preventDefault();
+            if (leaving) return;
+            leaving = true;
+            try { sessionStorage.setItem('nlt-pt', '1'); } catch (err) {}
+            root.classList.remove('pt-in', 'pt-lift');
+            root.classList.add('pt-out');
+            setTimeout(() => location.assign(url.href), LEAVE_MS);
+            // If the navigation never happens (cancelled, offline), don't leave the page covered
+            setTimeout(() => {
+                if (!leaving || document.visibilityState === 'hidden') return;
+                leaving = false;
+                root.classList.replace('pt-out', 'pt-in');
+                liftSheet();
+            }, 6000);
+        });
     }
 
     /* ── HERO (home): shared entrance + exit; The Cube itself lives in js/heroes.js (window.NLTHero) ── */
@@ -967,9 +1051,11 @@
        (one task each, so no single long task blocks input) ── */
     const nextTask = () => new Promise((r) => setTimeout(r, 0));
     const fontsReady = Promise.race([document.fonts ? document.fonts.ready : null, new Promise((r) => setTimeout(r, 1500))]);
+    pageTransitions();
     const intro = loader();
 
     intro.then((hadLoader) => {
+        liftSheet();
         openGate();
         if (!reduce) gsap.to('#navbar', { yPercent: 0, y: 0, duration: 1, ease: 'expo.out', delay: hadLoader ? 0.2 : 0.1 });
         heroIn();

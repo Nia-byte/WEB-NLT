@@ -8,15 +8,26 @@
     <meta name="theme-color" content="#ffffff">
     <link rel="icon" type="image/png" href="/assets/android-chrome-512x512.png">
 
-    <!-- Before first paint: JS flag, and the logo loader once per session (never with reduced motion) -->
+    <!-- Before first paint: JS flag; the logo loader only when someone opens the site (not on in-site page changes,
+         reloads, or a return within 30 minutes); the page-transition sheet when arriving from an in-site link.
+         Never with reduced motion. -->
     <script>
         (function () {
             var d = document.documentElement;
             d.classList.replace('no-js', 'js');
             try {
-                if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !sessionStorage.getItem('nlt-intro')) d.classList.add('has-loader');
+                var motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+                var inSite = sessionStorage.getItem('nlt-pt') === '1';
+                sessionStorage.removeItem('nlt-pt');
+                var fromSite = false;
+                try { fromSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+                var recent = Date.now() - (+localStorage.getItem('nlt-intro') || 0) < 18e5;
+                if (motion && !inSite && !fromSite && !recent && !sessionStorage.getItem('nlt-intro')) d.classList.add('has-loader');
+                if (motion && inSite) d.classList.add('pt-in');
+                sessionStorage.setItem('nlt-intro', '1');
+                localStorage.setItem('nlt-intro', String(Date.now()));
             } catch (e) {}
-            setTimeout(function () { if (!window.__nltReady) d.classList.remove('has-loader', 'js'); }, 4000);
+            setTimeout(function () { if (!window.__nltReady) d.classList.remove('has-loader', 'pt-in', 'js'); }, 4000);
         })();
     </script>
 

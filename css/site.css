@@ -128,7 +128,8 @@ input, textarea, select { font: inherit; color: inherit; }
 .menu-toggle { display: flex; flex-direction: column; gap: 5px; padding: 8px; background: none; border: 0; cursor: pointer; }
 .menu-toggle span { display: block; width: 28px; height: 3px; background: #fff; border-radius: 2px; }
 
-.menu-overlay { position: fixed; inset: 0; z-index: 999; display: none; justify-content: center; align-items: center; background: #000; overflow: hidden; }
+/* Scrolls (instead of clipping) when the cards don't fit, e.g. small or landscape phones */
+.menu-overlay { position: fixed; inset: 0; z-index: 999; display: none; justify-content: center; align-items: center; background: #000; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .menu-overlay::before { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(0, 0, 0, 0.3) 0%, rgba(99, 102, 241, 0.15) 100%); }
 .menu-content { position: relative; z-index: 2; width: 90%; max-width: 900px; margin-bottom: -90px; }
 .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; perspective: 900px; }
@@ -183,7 +184,8 @@ input, textarea, select { font: inherit; color: inherit; }
     .navbar-pill { padding: 8px 14px 8px 18px; }
     .logo-img { width: 34px; height: 34px; }
     .logo-text { font-size: 1rem; }
-    .menu-content { margin-bottom: 0; }
+    /* auto margins centre the cards when they fit and start them below the navbar when they don't */
+    .menu-content { margin: auto; padding: calc(var(--nav-h) + 4px) 0 28px; }
     .menu-grid { grid-template-columns: 1fr; gap: 14px; }
     .menu-item { padding: 28px 24px; border-radius: 22px; font-size: 1.35rem; }
     .menu-item.full-width { grid-column: auto; }
@@ -191,6 +193,18 @@ input, textarea, select { font: inherit; color: inherit; }
     .menu-overlay .tagline { margin-top: 32px; font-size: 1.6rem; }
     .footer__top { grid-template-columns: 1fr 1fr; }
     .footer__brand { grid-column: 1 / -1; }
+}
+/* Short phones (SE-size) and landscape: tighter menu cards */
+@media (max-width: 767px) and (max-height: 700px) {
+    .menu-grid { gap: 10px; }
+    .menu-item { padding: 18px 20px; border-radius: 18px; font-size: 1.2rem; }
+    .menu-item-icon { width: 34px; height: 34px; }
+    .menu-overlay .tagline { margin-top: 20px; font-size: 1.3rem; }
+}
+@media (max-width: 767px) and (max-height: 500px) and (orientation: landscape) {
+    .menu-grid { grid-template-columns: 1fr 1fr; }
+    .menu-item.full-width { grid-column: span 2; }
+    .menu-item { padding: 14px 18px; }
 }
 
 /* ═══ LOADER: the logo builds itself, once per session ═══ */
@@ -206,6 +220,24 @@ input, textarea, select { font: inherit; color: inherit; }
 .loader__name b { font-weight: 900; }
 .loader__name span { font-weight: 400; }
 .loader__tag { margin-top: 0.7em; font-size: clamp(0.8rem, 1.1vw, 1rem); color: #4a4a4a; opacity: 0; white-space: nowrap; }
+/* Phones: the lockup was a fixed ~380px (off-centre, tagline cut on 320px screens); scale it with the screen instead.
+   The tagline is the widest line (~18.2em), so 3.4vw keeps the whole lockup inside ~96vw. */
+@media (max-width: 480px) {
+    .loader__lockup { gap: 3.5vw; padding: 0 5vw; }
+    .loader__mark { width: 20vw; }
+    .loader__name { font-size: 7vw; }
+    .loader__tag { font-size: 3.4vw; }
+}
+
+/* ═══ PAGE TRANSITIONS (js/site.js pageTransitions()): on an in-site link a brand-blue sheet wipes up over the page,
+   the next page opens under it (pt-in, set in <head> before first paint) and the sheet lifts off as its hero plays.
+   The sheet is html::after, so no extra markup is needed on any page. ═══ */
+html.pt-out::after, html.pt-in::after { content: ""; position: fixed; inset: 0; z-index: 3500; background: var(--blue); }
+html.pt-out::after { animation: pt-cover 0.5s cubic-bezier(0.76, 0, 0.24, 1) both; }
+html.pt-in::after { clip-path: inset(0 0 0 0); }
+html.pt-in.pt-lift::after { pointer-events: none; animation: pt-lift 0.75s cubic-bezier(0.76, 0, 0.24, 1) both; }
+@keyframes pt-cover { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes pt-lift { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); } }
 
 /* ═══ TYPE ═══ */
 .eyebrow {
@@ -983,9 +1015,10 @@ a:hover .pair__media .phone { transform: translateY(-10px) rotate(-1.5deg); }
 .vis { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: clamp(32px, 7vw, 120px); align-items: center; }
 .vis__title { margin-top: 18px; color: var(--blue); font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 400; line-height: 1.12; letter-spacing: -0.02em; }
 .vis .body { margin-top: 18px; color: var(--grey); }
-.swatches { display: grid; grid-template-columns: repeat(3, 1fr); }
-.swatch { display: flex; align-items: flex-end; aspect-ratio: 3 / 2; padding: clamp(12px, 1.8vw, 24px); font-size: 14px; font-weight: 600; }
-@media (max-width: 767px) { .vis { grid-template-columns: 1fr; } }
+.swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.swatch { display: flex; align-items: flex-end; aspect-ratio: 3 / 2; padding: clamp(10px, 1.8vw, 24px); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+/* minmax(0, …): a plain 1fr column can't shrink below its content, which pushed 320px phones sideways */
+@media (max-width: 767px) { .vis { grid-template-columns: minmax(0, 1fr); } }
 .case-over { padding: clamp(80px, 10vw, 150px) 0; }
 .case-over .split .h-3 { max-width: 24ch; }
 .case-over .body { margin-top: 18px; }
@@ -1114,6 +1147,18 @@ fieldset.field { border: 0; }
     .chunky { text-align: left; }
     .phones { gap: 8px; }
     .work__intro { height: auto; padding: 72px 0 56px; display: block; text-align: center; }
+    /* Work page header: the desktop height (86vh) left ~600px of empty space under the title on phones */
+    .work--page { padding-bottom: var(--curve); }
+    .work--page .work__intro { height: auto; padding: clamp(64px, 22vw, 120px) 0; }
+    /* Buttons: a long label wraps onto two lines instead of pushing the page sideways (no hover roll on phones) */
+    .pill { max-width: 100%; height: auto; min-height: 54px; padding-top: 5px; padding-bottom: 5px; white-space: normal; text-align: left; }
+    .pill--sm { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+    .pill--lg { min-height: 64px; }
+    .pill .roll { height: auto; overflow: visible; }
+    .pill .roll__in { transform: none !important; }
+    .pill .roll__in > span + span { display: none; }
+    /* Process tiles stack: drop the desktop column height so each card isn't mostly empty */
+    .tile { min-height: 0; gap: 56px; }
     .work__float { position: relative; left: auto; top: auto; translate: none; width: 52vw; margin: 36px auto 0; }
     .prow { grid-template-columns: 36px minmax(0, 1fr) 46px; gap: 14px; }
     .prow__desc { display: none; }
