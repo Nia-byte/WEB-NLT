@@ -15,9 +15,8 @@
     const r1 = (n) => Math.round(n * 10) / 10;
 
     /* ── drawing helpers ── */
-    // A floating prop. o: d parallax depth · e plays the entrance · i idle class · m [x, y, scale] on mobile, false = left out
+    // A floating prop. o: d parallax depth · e plays the entrance · i idle class · m [x, y, scale] in the phone layout
     function G(c, name, x, y, inner, o = {}) {
-        if (c.mobile && o.m === false) return '';
         const [tx, ty, ts] = c.mobile && o.m ? o.m : [x, y, 1];
         return `<g class="px" data-d="${o.d || 0}"><g transform="translate(${r1(tx)} ${r1(ty)}) scale(${ts})"><g data-p="${name}"><g${o.e ? ' class="e"' : ''}><g${o.i ? ` class="i ${o.i}"` : ''}>${inner}</g></g></g></g></g>`;
     }
@@ -51,36 +50,43 @@
     }
     const cursor = () => `<path class="cur" d="M0 0V27L7 20L12.5 31L18 28.5L12.5 18H23Z"/>`;
 
-    /* ── backdrop: a white card on desktop scene 1 (fades out as the section opens) and a halftone sun ── */
+    /* ── backdrop: a light card over scene 1 (fades out as the section opens) and a halftone sun ── */
     function backdrop(c) {
-        return `${c.scene === 1 && !c.mobile ? `<rect data-p="card" x="-3000" y="-3000" width="7600" height="6900" fill="#f4f5fa"/>` : ''}<circle class="bd-dots" cx="1050" cy="330" r="330" fill="url(#${c.id}hb)"/>`;
+        const [cx, cy, r] = c.mobile ? [420, 300, 250] : [1050, 330, 330];
+        return `${c.scene === 1 ? `<rect data-p="card" x="-3000" y="-3000" width="7600" height="6900" fill="#f4f5fa"/>` : ''}<circle class="bd-dots" cx="${cx}" cy="${cy}" r="${r}" fill="url(#${c.id}hb)"/>`;
     }
 
     /* ── the story: "Idea to Live" ──
        Markup for both scenes plus three beat builders:
          s1(k)      scene 1, positions 0 → 0.95 (lands before the headline swap)
-         out(k)     scene 1 handing over while the next layer grows (desktop only)
+         out(k)     scene 1 handing over while the next layer grows
          s2(k, O)   scene 2, from O (the moment its preview appears) to O + 1.2
-       k = { ft, to, q } bound to that scene's SVG and the timeline being built. */
-    const M2 = (x, y) => [47.4 + x * 0.43, 65.5 + y * 0.43, 0.43]; // scene-2 props share one mobile placement
+       k = { ft, to, q } bound to that scene's SVG and the timeline being built.
+       Phones run the same beats; only the placement differs (m: [x, y, scale]): the props are stacked into a
+       portrait 600 × 620 frame (VB_M) instead of the wide 1600 × 900 one, so the art stays legible at phone width.
+       Scene 2 keeps the desktop composition, scaled as one group (M2). */
+    const VB = '0 0 1600 900', VB_M = '0 0 600 620';
+    const M2 = (x, y) => [24 + (x - 820) * 0.95, 150 + (y - 174) * 0.95, 0.95];
     const fillSite = (k, at, parts = ['s-bar', 's-nav', 's-h1', 's-p', 's-btn', 's-img', 's-cards']) => {
         parts.forEach((p, i) => k.ft(p, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.14, ease: 'expo.out' }, at + i * 0.07));
     };
 
     const STORY = {
         label: ['Illustration of a website taking shape from an idea, code and design screens', 'Illustration of a finished website going live'],
-        scene1: (c) => G(c, 'bulb', 300, 100, `<g data-p="rays">${free('M40 -6V-20M4 12L-8 2M76 12L88 2M-6 46H-20M86 46H100')}</g><circle class="f-bulb o" cx="40" cy="40" r="28"/><path class="n fil" d="M30 47q10 -17 20 0"/><path class="f-dark o" d="M28 66h24v11q0 9 -12 9t-12 -9z"/>`, { i: 'i-bob3' })
+        // phone layout (600 × 620): bulb top left, code window beside it with the progress bar under it,
+        // then the UI card and the purple code card side by side below
+        scene1: (c) => G(c, 'bulb', 300, 100, `<g data-p="rays">${free('M40 -6V-20M4 12L-8 2M76 12L88 2M-6 46H-20M86 46H100')}</g><circle class="f-bulb o" cx="40" cy="40" r="28"/><path class="n fil" d="M30 47q10 -17 20 0"/><path class="f-dark o" d="M28 66h24v11q0 9 -12 9t-12 -9z"/>`, { i: 'i-bob3', m: [44, 34, 1] })
             + G(c, 'p1', 640, 170, panel(c, 'k', 380, 270, 12, (f) => code(f, 28, 64, 24, [
                 [[0, 46, 'k1'], [58, 92, 'k0']], [[22, 70, 'k2'], [104, 60, 'k0'], [176, 40, 'k3']], [[22, 112, 'k0'], [146, 50, 'k1']], [[44, 60, 'k3'], [116, 120, 'k0']],
-                [[44, 92, 'k0']], [[22, 50, 'k2'], [84, 100, 'k0'], [196, 60, 'k1']], [[22, 132, 'k0']], [[0, 56, 'k1']]])), { d: 0.04, e: 1, i: 'i-bob1', m: [402, 120, 0.64] })
-            + G(c, 'p2', 1076, 118, panel(c, 'w', 300, 200, 10, (f) => `<rect class="f-soft" x="24" y="${50 + f(24)}" width="110" height="112" rx="10"/><circle class="f-a2" cx="64" cy="${96 + f(64)}" r="20"/><circle class="f-a1" cx="92" cy="${112 + f(92)}" r="20" opacity=".9"/>${bar(f, 156, 62, 110, 'k0', 12)}${bar(f, 156, 88, 80, 'k0', 12)}${bar(f, 156, 116, 116, 'k3', 7)}${bar(f, 156, 132, 90, 'k3', 7)}${bar(f, 156, 160, 60, 'k1', 14)}`), { d: 0.08, i: 'i-bob2', m: false })
-            + G(c, 'p3', 1104, 356, panel(c, 'a', 320, 180, 10, (f) => `<path class="glyph" d="M70 ${76 + f(70)}L40 ${104 + f(40)}L70 ${132 + f(70)}M116 ${76 + f(116)}L146 ${104 + f(146)}L116 ${132 + f(116)}M100 ${66 + f(100)}L86 ${142 + f(86)}"/>${bar(f, 178, 80, 108, 'ka', 9)}${bar(f, 178, 104, 72, 'ka', 9)}${bar(f, 178, 128, 96, 'ka', 9)}`), { d: 0.1, i: 'i-bob4', m: false })
-            + G(c, 'prog', 640, 486, `<path class="trk" d="M5 5H375"/><path class="trk-fill" data-p="progfill" d="M5 5H375"/>`, { d: 0.04, e: 1, i: 'i-bob1', m: [402, 322, 0.64] }),
-        scene2: (c) => G(c, 'site', 820, 174, site(c), { d: 0.05, i: 'i-bob2', m: M2(820, 150) })
-            + G(c, 'c1', 878, 128, `<circle class="b1 ring" r="36"/>`, { d: 0.05, i: 'i-bob2', m: M2(878, 104) })
-            + G(c, 'c2', 922, 150, `<circle class="b2 ring" r="36"/>`, { d: 0.05, i: 'i-bob2', m: M2(922, 126) })
-            + G(c, 'live', 1290, 150, `<rect class="sv-badge" width="112" height="46" rx="23"/><circle class="f-a2" cx="26" cy="23" r="8"/><text class="t" x="43" y="30.5" font-size="22">Live</text>`, { d: 0.05, i: 'i-bob2', m: M2(1290, 126) })
-            + G(c, 'cursor', 936, 434, `<circle class="click" data-p="click" cx="2" cy="2" r="22"/>${cursor()}`, { d: 0.05, i: 'i-bob2', m: M2(936, 410) }),
+                [[44, 92, 'k0']], [[22, 50, 'k2'], [84, 100, 'k0'], [196, 60, 'k1']], [[22, 132, 'k0']], [[0, 56, 'k1']]])), { d: 0.04, e: 1, i: 'i-bob1', m: [176, 30, 1] })
+            + G(c, 'p2', 1076, 118, panel(c, 'w', 300, 200, 10, (f) => `<rect class="f-soft" x="24" y="${50 + f(24)}" width="110" height="112" rx="10"/><circle class="f-a2" cx="64" cy="${96 + f(64)}" r="20"/><circle class="f-a1" cx="92" cy="${112 + f(92)}" r="20" opacity=".9"/>${bar(f, 156, 62, 110, 'k0', 12)}${bar(f, 156, 88, 80, 'k0', 12)}${bar(f, 156, 116, 116, 'k3', 7)}${bar(f, 156, 132, 90, 'k3', 7)}${bar(f, 156, 160, 60, 'k1', 14)}`), { d: 0.08, i: 'i-bob2', m: [26, 400, 0.86] })
+            + G(c, 'p3', 1104, 356, panel(c, 'a', 320, 180, 10, (f) => `<path class="glyph" d="M70 ${76 + f(70)}L40 ${104 + f(40)}L70 ${132 + f(70)}M116 ${76 + f(116)}L146 ${104 + f(146)}L116 ${132 + f(116)}M100 ${66 + f(100)}L86 ${142 + f(86)}"/>${bar(f, 178, 80, 108, 'ka', 9)}${bar(f, 178, 104, 72, 'ka', 9)}${bar(f, 178, 128, 96, 'ka', 9)}`), { d: 0.1, i: 'i-bob4', m: [302, 418, 0.86] })
+            + G(c, 'prog', 640, 486, `<path class="trk" d="M5 5H375"/><path class="trk-fill" data-p="progfill" d="M5 5H375"/>`, { d: 0.04, e: 1, i: 'i-bob1', m: [176, 350, 1] }),
+        scene2: (c) => G(c, 'site', 820, 174, site(c), { d: 0.05, i: 'i-bob2', m: M2(820, 174) })
+            + G(c, 'c1', 878, 128, `<circle class="b1 ring" r="36"/>`, { d: 0.05, i: 'i-bob2', m: M2(878, 128) })
+            + G(c, 'c2', 922, 150, `<circle class="b2 ring" r="36"/>`, { d: 0.05, i: 'i-bob2', m: M2(922, 150) })
+            + G(c, 'live', 1290, 150, `<rect class="sv-badge" width="112" height="46" rx="23"/><circle class="f-a2" cx="26" cy="23" r="8"/><text class="t" x="43" y="30.5" font-size="22">Live</text>`, { d: 0.05, i: 'i-bob2', m: M2(1290, 150) })
+            + G(c, 'cursor', 936, 434, `<circle class="click" data-p="click" cx="2" cy="2" r="22"/>${cursor()}`, { d: 0.05, i: 'i-bob2', m: M2(936, 434) }),
         s1(k) {
             k.ft('bulb', { scale: 0, opacity: 0, rotation: -18 }, { scale: 1, opacity: 1, rotation: 0, transformOrigin: '50% 100%', duration: 0.14, ease: 'back.out(1.6)' }, 0.05);
             k.ft('rays', { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, transformOrigin: '50% 60%', duration: 0.1, ease: 'expo.out' }, 0.15);
@@ -109,7 +115,7 @@
     /* ── the component ── */
     function StoryScene({ scene, mobile = false }) {
         const c = { id: `sv${++uid}`, scene, mobile };
-        return `<svg class="sv sv--s${scene}${mobile ? ' sv--m' : ''}" viewBox="0 0 1600 900" role="img" aria-label="${STORY.label[scene - 1]}" focusable="false">
+        return `<svg class="sv sv--s${scene}${mobile ? ' sv--m' : ''}" viewBox="${mobile ? VB_M : VB}" role="img" aria-label="${STORY.label[scene - 1]}" focusable="false">
             <defs>
                 <pattern id="${c.id}ht" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle class="htd" cx="2" cy="2" r="1.7"/></pattern>
                 <pattern id="${c.id}hb" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle class="htd" cx="4" cy="4" r="3"/></pattern>
@@ -120,6 +126,7 @@
 
     /* ── wiring: mount both scenes into the existing layers and add their beats to the section's timeline ── */
     function attach(env) {
+        // mode: 'scroll' (beats added to the section's pinned timeline, every screen size) or 'static' (reduced motion)
         const { sec, mode, tl, gsap, whenReady } = env;
         const st = STORY;
         const mobile = matchMedia('(max-width: 767px)').matches;
@@ -132,8 +139,6 @@
             return box;
         });
         const [A, B] = boxes.map((b) => b.firstElementChild);
-        const linesA = sec.querySelectorAll('.story__h--a .sl > span');
-        const linesB = sec.querySelectorAll('.story__h--b .sl > span');
         const undo = [];
         const kit = (t, svg) => {
             const q = (n) => (n instanceof Element ? [n] : Array.isArray(n) ? n.flatMap(q) : Array.from(svg.querySelectorAll(/^[.[]/.test(n) ? n : `[data-p="${n}"]`)));
@@ -148,7 +153,7 @@
                 to: (n, b, at) => { const e = q(n); if (e.length) t.to(e, b, at); },
             };
         };
-        const cleanup = () => { undo.forEach((fn) => fn()); sec.classList.remove('is-live', 'story--swap'); };
+        const cleanup = () => { undo.forEach((fn) => fn()); sec.classList.remove('is-live'); };
 
         // Reduced motion: the finished frame of scene 1, nothing moving
         if (mode === 'static') {
@@ -166,12 +171,14 @@
 
         const entrance = (t, k = 1) => t.fromTo(A.querySelectorAll('.e'), { opacity: 0, y: 46 }, { opacity: 1, y: 0, duration: 1.1 * k, stagger: 0.08 * k, ease: 'expo.out' }, 0);
 
-        if (mode === 'desktop' && tl) {
+        if (mode === 'scroll' && tl) {
             const before = tl.duration();
             const kA = kit(tl, A), kB = kit(tl, B);
-            // the scene scales gently from its left edge while the card opens
-            tl.fromTo(boxes[0], { scale: 1 }, { scale: 1.08, transformOrigin: '0% 50%', duration: 0.9, ease: 'none' }, 0);
-            gsap.set(boxes[1], { scale: 1.08, transformOrigin: '0% 50%' });
+            // the scene scales gently while the card opens: from its left edge on desktop, from its centre on phones
+            // (where the art is centred between the gutters, so it grows evenly and stays on screen)
+            const origin = mobile ? '50% 50%' : '0% 50%';
+            tl.fromTo(boxes[0], { scale: 1 }, { scale: 1.08, transformOrigin: origin, duration: 0.9, ease: 'none' }, 0);
+            gsap.set(boxes[1], { scale: 1.08, transformOrigin: origin });
             kA.ft('card', { opacity: 1 }, { opacity: 0, duration: 0.3, ease: 'power2.inOut' }, 0.08);
             // floating panels drift at different speeds
             kA.q('.px').forEach((el) => { const d = +el.dataset.d; if (d) tl.fromTo(el, { x: d * 320 }, { x: -d * 320, duration: 1.6, ease: 'none' }, 0); });
@@ -186,30 +193,7 @@
             const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); whenReady(() => intro.play()); } }, { threshold: 0.2 });
             seen.observe(sec);
             undo.push(() => { seen.disconnect(); intro.kill(); });
-            return cleanup;
         }
-
-        // Mobile: no pin and no scrub. Scene 1 plays once on enter; further down, scene 2 and its headline fade in (and back out on the way up).
-        sec.classList.add('story--swap');
-        gsap.set(linesB, { yPercent: 140 });
-        gsap.set(layers[1], { autoAlpha: 0 });
-        const t1 = gsap.timeline({ paused: true });
-        t1.fromTo(linesA, { yPercent: 140 }, { yPercent: 0, duration: 0.4, stagger: 0.03, ease: 'expo.out' }, 0);
-        entrance(t1, 0.4);
-        st.s1(kit(t1, A));
-        t1.timeScale(0.38);
-        const t2 = gsap.timeline({ paused: true });
-        t2.to(layers[1], { autoAlpha: 1, duration: 0.22, ease: 'power2.inOut' }, 0)
-            .to(linesA, { yPercent: -140, duration: 0.16, stagger: 0.02, ease: 'power2.in' }, 0)
-            .to(linesB, { yPercent: 0, duration: 0.24, stagger: 0.04, ease: 'power3.out' }, 0.2);
-        st.s2(kit(t2, B), 0);
-        t2.timeScale(0.4);
-        const s1 = env.ScrollTrigger.create({ trigger: sec, start: 'top 65%', once: true, onEnter: () => whenReady(() => t1.play()) });
-        const s2 = env.ScrollTrigger.create({ trigger: sec, start: 'top 14%', onEnter: () => { t1.progress(1); t2.timeScale(0.4).play(); }, onLeaveBack: () => t2.timeScale(1).reverse() });
-        undo.push(() => {
-            s1.kill(); s2.kill(); t1.kill(); t2.kill();
-            gsap.set([layers[1], ...linesA, ...linesB], { clearProps: 'all' });
-        });
         return cleanup;
     }
 

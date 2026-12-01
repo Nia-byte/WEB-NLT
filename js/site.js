@@ -24,8 +24,38 @@
 
     const DESKTOP = '(min-width: 768px) and (prefers-reduced-motion: no-preference)';
     const MOBILE = '(max-width: 767px) and (prefers-reduced-motion: no-preference)';
+    const MOTION = '(prefers-reduced-motion: no-preference)';
     const mm = gsap.matchMedia();
     const pad = (n) => String(n).padStart(2, '0');
+
+    // Refresh in page order, so every trigger below a pin includes that pin's scroll length
+    const sortTriggers = () => ScrollTrigger.sort((a, b) => {
+        if (!a.trigger || !b.trigger || a.trigger === b.trigger) return 0;
+        return a.trigger.compareDocumentPosition(b.trigger) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+
+    /* Scroll scenes that split text into lines or size art to the screen are rebuilt when the layout WIDTH changes
+       (rotation, window resize), so the lines follow the new wrapping. Height-only changes (the iOS address bar
+       showing / hiding mid-scroll) never rebuild anything. Returns the cleanup for gsap.matchMedia. */
+    function byWidth(build) {
+        let w = innerWidth, t = 0, ctx = null, undo = null;
+        const make = () => { ctx = gsap.context(() => { undo = build(); }); };
+        const drop = () => { if (undo) undo(); undo = null; if (ctx) ctx.revert(); ctx = null; };
+        const onResize = () => {
+            clearTimeout(t);
+            t = setTimeout(() => {
+                if (innerWidth === w) return;
+                w = innerWidth;
+                drop();
+                make();
+                sortTriggers();
+                ScrollTrigger.refresh();
+            }, 250);
+        };
+        make();
+        addEventListener('resize', onResize);
+        return () => { clearTimeout(t); removeEventListener('resize', onResize); drop(); };
+    }
 
     // Everything that plays "on enter" waits for the intro (loader exit), so nothing animates under the curtain
     let openGate;
@@ -537,7 +567,8 @@
     function curves() {
         if (reduce) return;
         const make = (el) => {
-            const pinned = el.dataset.curve === 'pin';
+            // "pin": the section pins at the top, so the dome only flattens (no rise offset on a pinned element)
+            const pinned = (el.dataset.curve || el.dataset.curveM) === 'pin';
             const h = () => (innerWidth < 768 ? 0.16 : 0.12) * innerWidth;
             const tl = gsap.timeline({
                 scrollTrigger: { trigger: el, start: 'top bottom', end: () => (pinned ? 'top top' : 'top 25%'), scrub: true, invalidateOnRefresh: true },
@@ -551,7 +582,8 @@
         mm.add(MOBILE, () => $$('[data-curve-m]').forEach(make));
     }
 
-    /* ── PINNED STATEMENTS: three statements, line-mask swaps, background scrubs black → grey → white ── */
+    /* ── PINNED STATEMENTS: three statements, line-mask swaps, background scrubs black → grey → white.
+       One timeline for every screen size; phones get the same pin and scrub (rebuilt on width change, see byWidth). ── */
     function statements() {
         const sec = $('[data-statements]');
         if (!sec) return;
@@ -568,7 +600,7 @@
             return sp;
         });
 
-        mm.add(DESKTOP, () => {
+        mm.add(MOTION, () => byWidth(() => {
             const splits = split();
             gsap.set(items, { visibility: 'visible' });
             splits.slice(1).forEach((s) => gsap.set(s.lines, { yPercent: 140 }));
@@ -582,12 +614,17 @@
                     start: 'top top',
                     end: '+=250%',
                     scrub: 0.8,
+                    // touch scrolling runs off the main thread: start the pin a frame early so it doesn't jump
+                    anticipatePin: innerWidth < 768 ? 1 : 0,
                     onUpdate: (self) => setTheme(sec, self.progress > 0.62 ? 'light' : 'dark'),
                 },
             });
             items.forEach((s, i) => {
                 const at = i;
-                tl.to(splits[i].lines, { opacity: 1, duration: 0.28, stagger: 0.12 }, at + 0.05)
+                // line by line, top to bottom; more lines (narrow screens) share the same window, so each statement
+                // is fully lit before it swaps out (up to 4 lines this is the desktop 0.12 stagger)
+                const n = splits[i].lines.length;
+                tl.to(splits[i].lines, { opacity: 1, duration: 0.28, stagger: Math.min(0.12, 0.36 / Math.max(1, n - 1)) }, at + 0.05)
                     .fromTo(fills[i], { scaleX: 0 }, { scaleX: 1, duration: 0.95 }, at);
                 if (i < items.length - 1) {
                     tl.to(splits[i].lines, { yPercent: -140, duration: 0.24, stagger: 0.04, ease: 'power2.in' }, at + 0.72)
@@ -603,17 +640,7 @@
                 gsap.set(sec, { clearProps: 'backgroundColor,color' });
                 sec.dataset.theme = 'dark';
             };
-        });
-
-        mm.add(MOBILE, () => {
-            const splits = split();
-            gsap.set(items, { visibility: 'visible' });
-            splits.forEach((s) => {
-                const tw = gsap.from(s.lines, { yPercent: 130, duration: 1, stagger: 0.08, ease: 'expo.out', paused: true });
-                ScrollTrigger.create({ trigger: s.lines[0].parentNode, start: 'top 88%', once: true, onEnter: () => whenReady(() => tw.play()) });
-            });
-            return () => splits.forEach((s) => s.revert());
-        });
+        }));
     }
 
     /* ── SIGNATURE SCENE: podiums rise carrying the block illustrations, each plays its story once; the blue block fills the screen ── */
@@ -974,7 +1001,11 @@
         const linesA = $$('.story__h--a .sl > span', sec);
         const linesB = $$('.story__h--b .sl > span', sec);
 
-        mm.add(DESKTOP, () => {
+        // Start shapes of the two layers; phones override them in CSS (--story-a-from / --story-b-from) to suit portrait
+        const from = (name, fallback) => getComputedStyle(sec).getPropertyValue(name).trim() || fallback;
+
+        // One timeline for every screen size (phones: same pin and scrub, art arranged for portrait in story-scenes.js)
+        mm.add(MOTION, () => byWidth(() => {
             gsap.set(linesB, { yPercent: 140 });
             gsap.set(b, { autoAlpha: 0 });
             const tl = gsap.timeline({
@@ -985,27 +1016,23 @@
                     start: 'top top',
                     end: '+=200%',
                     scrub: 0.8,
+                    anticipatePin: innerWidth < 768 ? 1 : 0,
                     onUpdate: (self) => setTheme(sec, self.progress > 0.1 ? 'dark' : 'light'),
                 },
             });
-            tl.fromTo(a, { clipPath: 'inset(10% 7% 10% 7% round 16px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', duration: 0.6, ease: 'power2.inOut' }, 0)
+            tl.fromTo(a, { clipPath: from('--story-a-from', 'inset(10% 7% 10% 7% round 16px)') }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', duration: 0.6, ease: 'power2.inOut' }, 0)
                 .to(shade, { opacity: 1, duration: 0.3 }, 0.3)
                 .to(eyebrow, { opacity: 1, duration: 0.2 }, 0.45)
                 .fromTo(linesA, { yPercent: 140 }, { yPercent: 0, duration: 0.35, stagger: 0.07, ease: 'power3.out' }, 0.45)
                 .to(para, { opacity: 1, duration: 0.25 }, 0.6)
                 .set(b, { autoAlpha: 1 }, 1.0)
-                .fromTo(b, { clipPath: 'inset(30% 12% 30% 64% round 14px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', duration: 0.8, ease: 'power2.inOut' }, 1.0)
+                .fromTo(b, { clipPath: from('--story-b-from', 'inset(30% 12% 30% 64% round 14px)') }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', duration: 0.8, ease: 'power2.inOut' }, 1.0)
                 .to(linesA, { yPercent: -140, duration: 0.3, stagger: 0.04, ease: 'power2.in' }, 1.15)
                 .to(linesB, { yPercent: 0, duration: 0.35, stagger: 0.07, ease: 'power3.out' }, 1.5)
                 .to({}, { duration: 0.35 });
-            art.attach('desktop', tl);
+            art.attach('scroll', tl);
             return () => { art.detach(); setTheme(sec, 'dark'); };
-        });
-
-        mm.add(MOBILE, () => {
-            art.attach('mobile');
-            return () => art.detach();
-        });
+        }));
     }
 
     /* ── FOOTER (existing behaviour): the wordmark slides up as the footer enters ── */
@@ -1069,11 +1096,7 @@
                 step();
                 await nextTask();
             }
-            // Refresh in page order, so every trigger below a pin includes that pin's scroll length
-            ScrollTrigger.sort((a, b) => {
-                if (!a.trigger || !b.trigger || a.trigger === b.trigger) return 0;
-                return a.trigger.compareDocumentPosition(b.trigger) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-            });
+            sortTriggers();
             ScrollTrigger.refresh();
             queueTheme();
             if (location.hash.length > 1) {
